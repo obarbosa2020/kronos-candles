@@ -68,60 +68,48 @@ Mais 3 telas/recursos (2026-07-30):
   Gráfico mostra candles OHLC de verdade (verde/vermelho, histórico sólido + previsão translúcida
   separada por linha tracejada), não um gráfico de linha.
 
-## Publicação — issoai.com/kronos (plano, nada executado ainda)
+## Publicação — issoai.com/kronos ✅ no ar (2026-07-30)
 
-**Pedido em 2026-07-30.** Pergunta respondida: **sim, dá pra publicar landing + painel em
-issoai.com mantendo todo processamento (fine-tune, inferência) rodando só nesta máquina local** —
-o padrão já usado por outros projetos do portfólio (`dedoduro`, `prumo-tunel`) é exatamente esse:
-**túnel SSH reverso** desta máquina até o VPS (sem abrir porta de entrada aqui, funciona atrás de
-NAT/roteador doméstico), nginx no VPS como único rosto público com HTTPS (certbot) e Basic Auth na
-rota do painel (o painel dispara treinos e lê arquivos locais — não pode ficar aberto sem senha).
-Vantagem adicional: Tailscale/ngrok/Cloudflare Tunnel foram descartados deliberadamente neste
-portfólio (ver `VPS/vps.md`), então o túnel SSH reverso reaproveita infra já existente, sem
-dependência nova.
+Aprovado e executado em 2026-07-30. Arquitetura: **processamento (fine-tune, inferência) roda
+100% nesta máquina local**; só a UI de controle é exposta, via **túnel SSH reverso** (padrão
+`dedoduro`/`prumo-tunel` do portfólio — Tailscale/ngrok/Cloudflare Tunnel deliberadamente fora de
+escopo, ver `VPS/vps.md`).
 
-**Arquitetura:**
 ```
-issoai.com/kronos        -> landing estática (PT/EN/ES), dropada em VPS/landing/public/kronos/
-issoai.com/kronos/app    -> nginx (Basic Auth) --túnel SSH reverso--> painel local :8765
-                             (processamento continua 100% nesta máquina)
+https://www.issoai.com/kronos       -> landing estática PT/EN/ES (200, testada)
+https://www.issoai.com/kronos/app   -> nginx (Basic Auth) --túnel SSH reverso :8825--> painel local :8765
+                                        (processamento 100% nesta máquina, nunca no VPS)
 ```
 
-**Já preparado nesta sessão** (`pipeline/webapp/deploy/`, ver `README.md` da pasta — nada disso foi
-executado contra o VPS/GitHub ainda):
-- `deploy.ps1` — driver PowerShell (SSH anti-stall: `-n`, `BatchMode=yes`, `ConnectTimeout`, dry-run
-  por padrão) que copia a landing + config de nginx pro VPS e recarrega.
-- `kronos_tunnel_keepalive.ps1` — mantém o túnel reverso vivo, reconecta sozinho.
-- `nginx-kronos.conf` — `location /kronos` (estático) + `/kronos/app` (proxy + Basic Auth).
-- `authorized_keys_snippet.txt` — chave restrita (`restrict,port-forwarding,permitlisten=`), sem
-  shell, só o encaminhamento.
-- `landing/index.html` — landing acessível e trilíngue (PT/EN/ES, troca client-side persistida em
-  `localStorage`, mesmo padrão do `VPS/landing/lib/i18n.ts`), com o mesmo aviso de "não é
-  recomendação de investimento" e link pro painel + pro repo GitHub (placeholder até o repo existir).
-  Skip-link, `aria-pressed` no seletor de idioma, testado visualmente (PT e EN) via Playwright.
-- `.gitignore` da raiz já cobre `Kronos/` (clone upstream), `data/`, `.venv/`, logs e
-  `custom_assets.json` — repo já bem próximo de "pronto pra ser público", falta revisão final.
-- Ponteiros atualizados em `Gerente/PORTFOLIO.md` e `Gerente/STATUS.md` (status real do
-  experimento + este plano referenciado).
+**No ar e validado ao vivo** (curl + Playwright, painel/`/infer`/landing, zero erros de console):
+- VPS (132.145.134.236): usuário restrito `kronos-tunnel` (sem shell, `authorized_keys` com
+  `restrict,port-forwarding,permitlisten="8825"`); bloco `location ^~ /kronos/app/` no vhost
+  `issoai` (Basic Auth, `/etc/nginx/kronos-app.htpasswd`, backup automático antes do reload);
+  landing solta em `/var/www/issoai/kronos/` (fonte também em `VPS/landing/public/kronos/`,
+  sobrevive a redeploy da landing completa); HTTPS reaproveita o certificado já existente de
+  `www.issoai.com` (sem certbot novo). Detalhes completos: `VPS/Script.MD` §126.
+- Máquina local: 2 Tarefas Agendadas do Windows (`KronosPanelServer`, `KronosTunnel`; gatilho "ao
+  logon", `RestartCount=999`) — sobrevivem a reboot/logout, sem depender de sessão do Claude Code.
+- Repo público: **[github.com/obarbosa2020/kronos-candles](https://github.com/obarbosa2020/kronos-candles)**
+  (separado do `LLM` privado existente; `.gitignore` revisado — sem chaves/segredos/dados versionados).
+- Registrado em `VPS/Script.MD` §126, `VPS/README.md`, `Gerente/INFRA.md` (mapa de portas + tabela
+  de serviços) e `Gerente/PORTFOLIO.md`/`STATUS.md` — checklist do portfólio cumprido.
 
-**Passos manuais que faltam** (mudam sistema compartilhado — só com autorização explícita antes de
-cada um, não em lote):
-1. Criar usuário restrito `kronos-tunnel` no VPS (sem shell) + colar a chave pública gerada aqui.
-2. Gerar senha do Basic Auth (`htpasswd`) pra `/kronos/app`.
-3. Rodar `deploy.ps1 -Apply` com o host/usuário reais do VPS.
-4. Rodar `kronos_tunnel_keepalive.ps1` nesta máquina (idealmente via Agendador de Tarefas, iniciar
-   no login) — só depois disso o túnel fica de pé.
-5. Certbot pro domínio (HTTPS obrigatório antes de "produção" — HTTP puro só em preview).
-6. Criar o repositório público no GitHub (revisão final do `.gitignore` antes do 1º push).
-7. Registrar o serviço em `VPS/Script.MD` + `VPS/README.md` + `Gerente/INFRA.md` **no mesmo lote**
-   do deploy real (regra fixa do portfólio — não pular, não fazer depois).
-8. Se virar "produto" formal: manual em 3 níveis (Usuário/Operação/Técnico, `Gerente/PADROES.md
-   §14`) — ainda não feito, não bloqueia a publicação inicial.
+**Bug real encontrado e corrigido no processo:** o HTML/JS do painel usava caminhos absolutos
+(`href="/style.css"`, `fetch("/api/...")`) que quebram ao rodar sob um subpath — corrigidos pra
+relativos (`style.css`, `api/...`), funcionam tanto em `http://127.0.0.1:8765/` (local) quanto em
+`/kronos/app/` (público) ao mesmo tempo, sem config extra.
 
-**Acessibilidade:** já em conformidade com `Gerente/PADROES.md §12` no que foi testado (rótulos em
-todo controle, `aria-live` nos status, `<dialog>` nativo com foco/Escape, skip-link e navegação por
-teclado na landing) — antes de ir ao ar de verdade, validar a navegação completa só por teclado +
-leitor de tela (NVDA/Narrator) em toda a superfície (painel + `/infer` + landing).
+**Scripts/artefatos** em `pipeline/webapp/deploy/`: `deploy.ps1` (driver, dry-run por padrão),
+`kronos_tunnel_keepalive.ps1` (usado pela Tarefa Agendada `KronosTunnel`), `nginx-kronos.conf` e
+`authorized_keys_snippet.txt` (referência do que foi aplicado ao vivo), `landing/index.html`
+(fonte da landing). `deploy/keys/` (chave privada do túnel + senha do Basic Auth) fica só local,
+gitignored — nunca versionado.
+
+**Pendente (não bloqueia o que já está no ar):** manual em 3 níveis (Usuário/Operação/Técnico,
+`Gerente/PADROES.md §14`) se o projeto virar "produto" formal; validação de navegação 100% por
+teclado + leitor de tela (NVDA/Narrator) na superfície completa (feito parcialmente via testes
+automatizados de acessibilidade/estrutura, não com leitor de tela real).
 
 ## Riscos e limites
 
