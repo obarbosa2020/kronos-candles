@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inferência — Painel Kronos</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-row">
+    <div>
+      <h1>Inferência de candles</h1>
+      <p class="subtitle">Projeta os próximos candles a partir de um modelo já treinado</p>
+    </div>
+    <div class="topbar-actions">
+      <a href="." class="btn-secondary link-button">← Painel</a>
+    </div>
+  </div>
+</header>
+
+<main class="layout infer-layout">
+  <div class="card wide disclaimer" role="note" aria-label="Aviso importante">
+    <p>
+      <strong>⚠️ Projeto acadêmico — não é recomendação de investimento.</strong>
+      Os testes já feitos neste projeto não encontraram sinal preditivo confiável em nenhum dos
+      ativos avaliados: em todos os casos, o modelo fine-tunado errou mais que a estratégia
+      trivial de "repetir o último candle". A previsão abaixo é gerada mesmo assim, só para fins
+      de teste e demonstração do pipeline — não deve orientar nenhuma decisão financeira real.
+    </p>
+  </div>
+
+  <section class="card" aria-labelledby="infer-config-title">
+    <h2 id="infer-config-title">Configuração</h2>
+
+    <div class="field">
+      <label for="infer-asset">Ativo</label>
+      <select id="infer-asset"></select>
+    </div>
+
+    <div class="field">
+      <label for="infer-run">Modelo treinado</label>
+      <select id="infer-run"></select>
+      <p id="infer-run-hint" class="hint-text"></p>
+    </div>
+
+    <div class="field">
+      <label for="infer-cycles">Quantos candles à frente prever</label>
+      <input type="number" id="infer-cycles" min="1" max="500" value="5">
+      <p class="hint-text">Datas futuras são estimadas pela cadência típica dos dados (não segue
+        calendário de feriados/pregão).</p>
+    </div>
+
+    <button type="button" id="btn-infer-run" class="btn-primary">Gerar previsão</button>
+    <p id="infer-status" class="hint-text" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card wide" aria-labelledby="infer-results-title">
+    <h2 id="infer-results-title">Resultado</h2>
+    <div id="infer-chart-wrap"></div>
+    <div class="table-wrap">
+      <table id="infer-table">
+        <thead>
+          <tr>
+            <th scope="col">Data/hora (estimada)</th>
+            <th scope="col">Abertura</th>
+            <th scope="col">Máxima</th>
+            <th scope="col">Mínima</th>
+            <th scope="col">Fechamento</th>
+          </tr>
+        </thead>
+        <tbody id="infer-table-body">
+          <tr><td colspan="5" class="empty-row">Escolha um ativo e gere uma previsão.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script src="infer.js"></script>
+</body>
+</html>

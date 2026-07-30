@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kronos — fine-tune de candles (experimento acadêmico)</title>
+<style>
+  :root {
+    --bg: #0f1115; --card: #171a21; --text: #eef0f3; --dim: #9aa1ad;
+    --border: #262b34; --accent: #5b8ff5; --warn: #e2685f; --warn-bg: #2a1c1d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+  }
+  a { color: var(--accent); }
+  .skip-link {
+    position: absolute; left: -999px; top: 0; background: var(--accent); color: #fff;
+    padding: 0.6rem 1rem; z-index: 10;
+  }
+  .skip-link:focus { left: 0.5rem; top: 0.5rem; }
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1rem 1.5rem; border-bottom: 1px solid var(--border);
+  }
+  .lang-group button {
+    background: none; border: 1px solid var(--border); color: var(--dim);
+    padding: 0.3rem 0.7rem; border-radius: 999px; cursor: pointer; font-size: 0.8rem;
+    margin-left: 0.3rem;
+  }
+  .lang-group button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+  main { max-width: 760px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 2rem; margin-bottom: 0.3rem; }
+  .subtitle { color: var(--dim); font-size: 1.05rem; margin-top: 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1.25rem 1.5rem; margin: 1.5rem 0;
+  }
+  .card.warn { background: var(--warn-bg); border-color: var(--warn); }
+  .card.warn strong { color: var(--warn); }
+  .actions { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-top: 1.5rem; }
+  .btn {
+    display: inline-block; padding: 0.7rem 1.3rem; border-radius: 8px; text-decoration: none;
+    font-weight: 600; font-size: 0.95rem;
+  }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.secondary { background: none; border: 1px solid var(--border); color: var(--text); }
+  footer { text-align: center; color: var(--dim); font-size: 0.8rem; padding: 2rem 0; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<a href="#main" class="skip-link" data-i18n="a11y.skip">Pular para o conteúdo</a>
+<header>
+  <strong>Kronos</strong>
+  <nav class="lang-group" aria-label="Idioma / Language / Idioma" data-i18n-nav>
+    <button type="button" data-lang="pt" aria-pressed="true">PT</button>
+    <button type="button" data-lang="en" aria-pressed="false">EN</button>
+    <button type="button" data-lang="es" aria-pressed="false">ES</button>
+  </nav>
+</header>
+
+<main id="main">
+  <h1 data-i18n="hero.title">Kronos — fine-tune de LLM sobre candles</h1>
+  <p class="subtitle" data-i18n="hero.subtitle">
+    Experimento acadêmico de código aberto: ajuste fino de um modelo de linguagem
+    (tokenizador + Transformer) sobre séries de candles OHLCV, rodando inteiramente em CPU.
+  </p>
+
+  <div class="card warn" role="note">
+    <p data-i18n="disclaimer.text">
+      <strong>Aviso:</strong> isto é um projeto de pesquisa acadêmica, não é recomendação de
+      investimento. Os testes já feitos não encontraram sinal preditivo confiável em nenhum dos
+      ~30 ativos avaliados — o modelo fine-tunado não bateu a estratégia trivial de "repetir o
+      último candle" em nenhum caso.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="about.title">O que é</h2>
+    <p data-i18n="about.body">
+      Baseado no projeto open-source <a href="https://github.com/shiyu-coder/Kronos" target="_blank"
+      rel="noopener">Kronos</a> (MIT, AAAI 2026): um tokenizador hierárquico converte candles
+      contínuos em tokens discretos, e um Transformer decoder-only gera candles futuros de forma
+      autoregressiva. Este projeto testa fine-tuning em CPU comum, sem GPU, em dezenas de ativos
+      (ações, índices, commodities, cripto, futuros B3).
+    </p>
+  </div>
+
+  <div class="actions">
+    <a class="btn primary" href="/kronos/app" data-i18n="cta.app">Abrir painel de controle</a>
+    <a class="btn secondary" href="https://github.com/SEU-USUARIO/kronos-candles" target="_blank"
+       rel="noopener" data-i18n="cta.repo">Ver código no GitHub</a>
+  </div>
+</main>
+
+<footer data-i18n="footer.text">Projeto de pesquisa independente. Não é recomendação de investimento.</footer>
+
+<script>
+(function () {
+  var I18N = {
+    pt: {
+      "a11y.skip": "Pular para o conteúdo",
+      "hero.title": "Kronos — fine-tune de LLM sobre candles",
+      "hero.subtitle": "Experimento acadêmico de código aberto: ajuste fino de um modelo de linguagem (tokenizador + Transformer) sobre séries de candles OHLCV, rodando inteiramente em CPU.",
+      "disclaimer.text": "<strong>Aviso:</strong> isto é um projeto de pesquisa acadêmica, não é recomendação de investimento. Os testes já feitos não encontraram sinal preditivo confiável em nenhum dos ~30 ativos avaliados — o modelo fine-tunado não bateu a estratégia trivial de \"repetir o último candle\" em nenhum caso.",
+      "about.title": "O que é",
+      "about.body": "Baseado no projeto open-source <a href=\"https://github.com/shiyu-coder/Kronos\" target=\"_blank\" rel=\"noopener\">Kronos</a> (MIT, AAAI 2026): um tokenizador hierárquico converte candles contínuos em tokens discretos, e um Transformer decoder-only gera candles futuros de forma autoregressiva. Este projeto testa fine-tuning em CPU comum, sem GPU, em dezenas de ativos (ações, índices, commodities, cripto, futuros B3).",
+      "cta.app": "Abrir painel de controle",
+      "cta.repo": "Ver código no GitHub",
+      "footer.text": "Projeto de pesquisa independente. Não é recomendação de investimento."
+    },
+    en: {
+      "a11y.skip": "Skip to content",
+      "hero.title": "Kronos — LLM fine-tuning on candlestick data",
+      "hero.subtitle": "Open academic experiment: fine-tuning a language model (tokenizer + Transformer) on OHLC candlestick series, running entirely on CPU.",
+      "disclaimer.text": "<strong>Disclaimer:</strong> this is an academic research project, not investment advice. Testing so far found no reliable predictive signal in any of the ~30 assets evaluated — the fine-tuned model never beat the trivial \"repeat the last candle\" baseline.",
+      "about.title": "What it is",
+      "about.body": "Built on the open-source <a href=\"https://github.com/shiyu-coder/Kronos\" target=\"_blank\" rel=\"noopener\">Kronos</a> project (MIT, AAAI 2026): a hierarchical tokenizer converts continuous candles into discrete tokens, and a decoder-only Transformer generates future candles autoregressively. This project tests CPU-only fine-tuning (no GPU) across dozens of assets (stocks, indices, commodities, crypto, Brazilian futures).",
+      "cta.app": "Open control panel",
+      "cta.repo": "View code on GitHub",
+      "footer.text": "Independent research project. Not investment advice."
+    },
+    es: {
+      "a11y.skip": "Saltar al contenido",
+      "hero.title": "Kronos — ajuste fino de LLM sobre velas (candles)",
+      "hero.subtitle": "Experimento académico de código abierto: ajuste fino de un modelo de lenguaje (tokenizador + Transformer) sobre series de velas OHLC, ejecutado enteramente en CPU.",
+      "disclaimer.text": "<strong>Aviso:</strong> este es un proyecto de investigación académica, no es una recomendación de inversión. Las pruebas realizadas no encontraron señal predictiva confiable en ninguno de los ~30 activos evaluados — el modelo ajustado nunca superó la estrategia trivial de \"repetir la última vela\".",
+      "about.title": "Qué es",
+      "about.body": "Basado en el proyecto de código abierto <a href=\"https://github.com/shiyu-coder/Kronos\" target=\"_blank\" rel=\"noopener\">Kronos</a> (MIT, AAAI 2026): un tokenizador jerárquico convierte velas continuas en tokens discretos, y un Transformer decoder-only genera velas futuras de forma autorregresiva. Este proyecto prueba ajuste fino en CPU común, sin GPU, en decenas de activos (acciones, índices, commodities, cripto, futuros B3).",
+      "cta.app": "Abrir panel de control",
+      "cta.repo": "Ver código en GitHub",
+      "footer.text": "Proyecto de investigación independiente. No es recomendación de inversión."
+    }
+  };
+
+  function apply(lang) {
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-i18n]").forEach(function (el) {
+      var key = el.getAttribute("data-i18n");
+      var val = I18N[lang][key];
+      if (val !== undefined) el.innerHTML = val;
+    });
+    document.querySelectorAll(".lang-group button").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.lang === lang));
+    });
+    try { localStorage.setItem("kronos-lang", lang); } catch (e) { /* ignora se bloqueado */ }
+  }
+
+  document.querySelectorAll(".lang-group button").forEach(function (btn) {
+    btn.addEventListener("click", function () { apply(btn.dataset.lang); });
+  });
+
+  var saved = "pt";
+  try { saved = localStorage.getItem("kronos-lang") || "pt"; } catch (e) { /* ignora */ }
+  apply(I18N[saved] ? saved : "pt");
+})();
+</script>
+</body>
+</html>

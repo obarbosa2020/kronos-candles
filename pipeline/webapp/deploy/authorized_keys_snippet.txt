@@ -1,0 +1,9 @@
+# Adicionar 1 linha destas no ~/.ssh/authorized_keys do usuario dedicado "kronos-tunnel" no VPS
+# (criar o usuario primeiro: sudo adduser --disabled-password --shell /usr/sbin/nologin kronos-tunnel)
+#
+# Restringe a chave a SO abrir o encaminhamento reverso na porta combinada -- sem shell,
+# sem X11, sem agent forwarding, sem outras portas. Trocar <PUBKEY> pela chave publica
+# gerada nesta maquina local (ssh-keygen -t ed25519 -f kronos_tunnel_key -N "") e <PORTA>
+# pela mesma porta usada em -RemotePort no kronos_tunnel_keepalive.ps1.
+
+restrict,port-forwarding,permitlisten="<PORTA>" ssh-ed25519 <PUBKEY> kronos-tunnel@<esta-maquina>

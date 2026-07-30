@@ -4,74 +4,136 @@
 
 ## Objetivo
 
-Treinar um modelo de linguagem sobre dados de bolsa: candles OHLCV são convertidos em tokens discretos por um tokenizador especializado e um Transformer decoder-only é treinado autoregressivamente sobre essas sequências. Tudo em CPU, PC comum.
+Fine-tune do Kronos-small (tokenizador BSQ + Transformer decoder-only, [Kronos](https://github.com/shiyu-coder/Kronos)) em CPU, sobre candles OHLCV de diversos ativos, para avaliar se produz sinal preditivo exploitável. Estratégia: fine-tune do pré-treinado, nunca pré-treino do zero (inviável em CPU).
 
-## Decisão de base: não criar do zero
+## Padrão do projeto — organização por ticker (permanente)
 
-Projeto adotado: **[Kronos](https://github.com/shiyu-coder/Kronos)** (MIT, AAAI 2026, paper [arXiv:2508.02739](https://arxiv.org/abs/2508.02739)) — já clonado em `./Kronos/`.
+Todo ativo processado usa subpasta nomeada pelo ticker:
 
-É exatamente a ideia proposta:
-- **Tokenizador** (BSQ hierárquico) quantiza candles OHLCV contínuos em tokens discretos.
-- **Transformer decoder-only** pré-treinado autoregressivamente em 12B+ candles de 45 bolsas.
-- Modelos pré-treinados prontos no Hugging Face (`NeoQuasar/Kronos-mini` 4.1M, `Kronos-small` 24.7M, `Kronos-base` 102M).
-- Pipeline pronto de fine-tuning em CSV próprio (`Kronos/finetune_csv/`), com chave `device.use_cuda: false` para CPU.
+```
+data/<TICKER>/{quotes.csv, baseline_resultados.csv, finetune_eval_resultados.csv}
+Kronos/finetune_csv/configs/config_<ticker_lower>.yaml   (data_path: ../../data/<TICKER>/quotes.csv, exp_name: <TICKER>)
+Kronos/finetune_csv/finetuned/<TICKER>/{tokenizer,basemodel}/best_model
+```
 
-Estratégia: **fine-tuning dos modelos pré-treinados, não pré-treino do zero.** Pré-treinar do zero em CPU é inviável em tempo útil e desnecessário — o pré-treino já foi pago pelos autores. Fine-tune do Kronos-small em CPU com dataset de alguns anos de candles é viável (horas a poucos dias por experimento).
+Pipeline único para qualquer ativo novo: `pipeline/run_asset.py <ticker_yahoo> <PASTA>` (coleta via Yahoo Finance → baseline zero-shot → fine-tune → avaliação honesta, 1 chamada). Confirmar ticker ao vivo na Yahoo antes de usar (já houve mudança: Embraer é `EMBJ3.SA`, não `EMBR3.SA`). Usar `range_="10y"` na coleta — `range="max"` retorna dado grosseiro mesmo pedindo `interval=1d`.
 
-## Fases
+## Regra de decisão (aplicada em todo experimento)
 
-### Fase 0 — Ambiente ✅ parcial
-- [x] Clonar repositório (`./Kronos/`)
-- [ ] Python 3.10+ com venv: `python -m venv .venv`
-- [ ] `pip install -r Kronos/requirements.txt` (torch CPU já é o default do pip no Windows)
-- [ ] `pip install yfinance` (fonte de dados)
-- Critério de saída: `python -c "import torch; print(torch.__version__)"` funciona.
+Se o MAE fine-tunado não bater "repete último candle" fora da amostra → sem sinal, documentar e parar. Não torturar hiperparâmetros. Backtest positivo isolado não é evidência de sinal (pode ser deriva de preço no período, não skill do modelo).
 
-### Fase 1 — Baseline zero-treino (validar o pipeline antes de treinar)
-- [ ] Baixar OHLCV de 2–4 ativos (ex.: PETR4.SA, VALE3.SA, BOVA11.SA via yfinance; ou BTC/USDT via Binance para candles intraday abundantes).
-- [ ] Rodar `Kronos/examples/prediction_example.py` adaptado com `device="cpu"` e `Kronos-small` pré-treinado, sem nenhum treino.
-- [ ] Registrar métricas baseline: MAE do close previsto e taxa de acerto direcional vs. dois baselines burros (random walk e "repete último candle").
-- Critério de saída: previsão roda em CPU e temos números de referência. **Se o pré-treinado já for útil, talvez fine-tune nem seja necessário (avaliar antes de seguir).**
+## Conclusão consolidada — projeto encerrado, sem sinal em nenhum ativo
 
-### Fase 2 — Dados de treino
-- [ ] Formato exigido (CSV): `timestamps, open, high, low, close, volume, amount` (amount pode ser 0).
-- [ ] Um CSV por ativo em `Kronos/finetune_csv/data/`. Priorizar frequência com volume de dados: candles de 5min/15min dão ordens de magnitude mais amostras que diário.
-- [ ] Split temporal (nunca aleatório): train/val no config yaml (`train_ratio`/`val_ratio`), e reservar o período mais recente fora do CSV para teste walk-forward.
-- Critério de saída: CSVs validados (sem gaps grosseiros, sem NaN, ordenados por timestamp).
+Testados: 11 futuros B3 (multi-instrumento) + 18 ativos individuais (IBM, Gold, VIX, PETR4, EWZ, PBR, Bitcoin, S&P500, Dow Jones, Nasdaq, Apple, Nvidia, Intel, Tesla, Ambev, Cemig, Embraer, PRIO), em duas configurações de horizonte (`predict_window=16` e depois `=2`). **Em nenhum caso o fine-tuned bateu a persistência em MAE.** Encurtar o horizonte não destrava sinal — só torna a persistência ainda mais difícil de bater (ex.: DI1Q26 acertou 100% da direção em 57 blocos e ainda perdeu em MAE, porque o passo real é pequeno demais). Conclusão: Kronos-small fine-tunado em CPU, nessa config (lookback=128, 2 épocas, ~2500 candles), não produz edge preditivo lucrativo em nenhuma classe de ativo testada. Retomar só com mudança real de abordagem (mais dados, outro modelo, position sizing), não com re-tuning.
 
-### Fase 3 — Fine-tuning (CPU)
-- [ ] Copiar `Kronos/finetune_csv/configs/config_ali09988_candle-5min.yaml` para um config por experimento. Ajustes para CPU:
-  - `device.use_cuda: false`
-  - `batch_size: 8–16` (RAM), `accumulation_steps` para compensar
-  - `num_workers: 2–4`
-  - partir de `Kronos-Tokenizer-base` + `Kronos-small` (24.7M; `Kronos-base` 102M só se o small decepcionar e houver paciência)
-  - `lookback_window: 512`, `predict_window` conforme horizonte desejado
-  - reduzir épocas na primeira rodada (`tokenizer_epochs: 5`, `basemodel_epochs: 5`) para medir custo/época antes de comprometer dias
-- [ ] Rodar: `python Kronos/finetune_csv/train_sequential.py --config <config>` (treina tokenizer → preditor em sequência; sem torchrun, processo único).
-- Critério de saída: val loss menor que a do modelo pré-treinado sem fine-tune no mesmo conjunto.
+**Teste piloto Kronos-base (102,3M, vs 24,7M do Kronos-small) em WINQ26** (mini-índice Bovespa,
+`pipeline/run_winq26_base_test.py`, log `pipeline/run_WINQ26_kronosbase.log`): fine-tune levou só
+50,5 min em CPU (viável). Resultado: blocks=61, MAE ft=218,42 vs pré=197,51 vs persist=**149,59** —
+**mesmo veredito, sem sinal.** Confirma que o tamanho do modelo não era o gargalo; não justifica
+escalar Kronos-base pros demais ativos.
 
-### Fase 4 — Avaliação honesta
-- [ ] Walk-forward no período de teste reservado (nunca visto no treino).
-- [ ] Métricas: MAE/RMSE do close, acerto direcional, e comparação obrigatória contra os dois baselines burros da Fase 1.
-- [ ] Backtest simples com custos de transação realistas (corretagem + slippage). Sem custos, qualquer sinal fraco parece lucrativo.
-- Critério de saída: relatório com números. **Regra de decisão: se não bater o baseline "repete último candle" fora da amostra, o modelo não tem sinal — documentar e parar ou mudar abordagem, não torturar hiperparâmetros.**
+## Painel web de controle
 
-### Fase 5 — Iteração (somente se a Fase 4 mostrar sinal)
-- Mais ativos / mais história / outra frequência de candle.
-- `Kronos-base` (102M) se CPU aguentar.
-- Estratégia de trading de fato (position sizing, stop) — fora do escopo atual.
+`pipeline/webapp/server.py` (stdlib `http.server`, sem dependências novas) — abre em
+`http://127.0.0.1:8765`. Roda `python pipeline/webapp/server.py` (abre o navegador sozinho).
+Controla: seleção de ativos (lista + toggle "recoletar"), modelo Kronos (mini/small/base),
+predict_window/lookback/épocas, start/stop, barra de progresso por fase (coleta → baseline →
+tokenizer → basemodel → avaliação) com ETA, progresso do lote completo com ETA, log ao vivo e
+tabela de resultados (MAE ft/pré/persist + veredito). **Não iniciar um lote pelo painel enquanto
+outro batch já estiver rodando em background** (ex.: o lote atual de Kronos-base/predict_window=1)
+— competem pela mesma CPU/RAM.
 
-## Riscos e limites (registrados de antemão)
+Também tem tela de **adicionar ativo**: busca por nome/ticker na API de search do Yahoo Finance
+(`/api/search`), escolha do resultado, sugestão automática de nome de pasta (editável), e coleta
+sob demanda de 10 anos de histórico (`/api/add_asset`) — só recoleta se ainda não tiver dado
+salvo, a menos que marque "recoletar". Mapeamento ticker→pasta de ativos adicionados assim persiste
+em `pipeline/webapp/custom_assets.json` (mesclado com a lista fixa a cada início do servidor).
 
-- **CPU**: fine-tune viável; pré-treino do zero não. Se um dia quiser do zero, só com `Kronos-mini` (4.1M) e dataset pequeno.
-- **Mercado é ruidoso**: o resultado mais provável é o modelo aprender a distribuição dos candles (bom para simulação/cenários) sem edge preditivo lucrativo. O paper mostra ganho em RankIC, não dinheiro fácil.
-- **Overfitting temporal**: qualquer validação com embaralhamento aleatório invalida tudo — split sempre cronológico.
-- **Isto não é recomendação de investimento**; é um experimento de ML.
+Mais 3 telas/recursos (2026-07-30):
+- **Ajuda** (botão "❓ Ajuda" no topo): modal (`<dialog>` nativo) explicando pra que serve, como
+  usar e a consequência de cada controle do painel.
+- **Atualizar Kronos** (card dedicado): `git fetch`/`git pull --ff-only` no repo `Kronos/` (upstream
+  `shiyu-coder/Kronos` no GitHub) via `pipeline/webapp/kronos_update.py` (testado, TDD). Recusa
+  atualizar se houver arquivos rastreados modificados sem commit (protege as edições feitas em
+  `finetune_base_model.py`/`finetune_tokenizer.py` pro multi-instrumento) — nunca descarta
+  mudança local sozinho, só reporta e pede resolução manual.
+- **Inferência** (`/infer`, botão "🔮 Inferência" no topo): projeta candles futuros de verdade
+  (fora da amostra, além do fim dos dados coletados) usando um modelo já treinado.
+  `pipeline/webapp/inference.py` (testado, TDD) descobre automaticamente, lendo os configs YAML
+  gerados, todos os runs treinados por ativo (`Kronos/finetune_csv/finetuned/`); quando há mais de
+  1 (ex.: IBM já tem Small/pw2 e Base/pw1), a tela deixa escolher, com o mais recente pré-selecionado.
+  Datas futuras são estimadas pelo delta mediano da cadência real dos dados (aproximação, não segue
+  calendário de feriados/pregão). **Sempre mostra aviso fixo**: projeto acadêmico, sem sinal
+  preditivo confiável encontrado em nenhum ativo testado, não é recomendação de investimento.
+  Gráfico mostra candles OHLC de verdade (verde/vermelho, histórico sólido + previsão translúcida
+  separada por linha tracejada), não um gráfico de linha.
+
+## Publicação — issoai.com/kronos (plano, nada executado ainda)
+
+**Pedido em 2026-07-30.** Pergunta respondida: **sim, dá pra publicar landing + painel em
+issoai.com mantendo todo processamento (fine-tune, inferência) rodando só nesta máquina local** —
+o padrão já usado por outros projetos do portfólio (`dedoduro`, `prumo-tunel`) é exatamente esse:
+**túnel SSH reverso** desta máquina até o VPS (sem abrir porta de entrada aqui, funciona atrás de
+NAT/roteador doméstico), nginx no VPS como único rosto público com HTTPS (certbot) e Basic Auth na
+rota do painel (o painel dispara treinos e lê arquivos locais — não pode ficar aberto sem senha).
+Vantagem adicional: Tailscale/ngrok/Cloudflare Tunnel foram descartados deliberadamente neste
+portfólio (ver `VPS/vps.md`), então o túnel SSH reverso reaproveita infra já existente, sem
+dependência nova.
+
+**Arquitetura:**
+```
+issoai.com/kronos        -> landing estática (PT/EN/ES), dropada em VPS/landing/public/kronos/
+issoai.com/kronos/app    -> nginx (Basic Auth) --túnel SSH reverso--> painel local :8765
+                             (processamento continua 100% nesta máquina)
+```
+
+**Já preparado nesta sessão** (`pipeline/webapp/deploy/`, ver `README.md` da pasta — nada disso foi
+executado contra o VPS/GitHub ainda):
+- `deploy.ps1` — driver PowerShell (SSH anti-stall: `-n`, `BatchMode=yes`, `ConnectTimeout`, dry-run
+  por padrão) que copia a landing + config de nginx pro VPS e recarrega.
+- `kronos_tunnel_keepalive.ps1` — mantém o túnel reverso vivo, reconecta sozinho.
+- `nginx-kronos.conf` — `location /kronos` (estático) + `/kronos/app` (proxy + Basic Auth).
+- `authorized_keys_snippet.txt` — chave restrita (`restrict,port-forwarding,permitlisten=`), sem
+  shell, só o encaminhamento.
+- `landing/index.html` — landing acessível e trilíngue (PT/EN/ES, troca client-side persistida em
+  `localStorage`, mesmo padrão do `VPS/landing/lib/i18n.ts`), com o mesmo aviso de "não é
+  recomendação de investimento" e link pro painel + pro repo GitHub (placeholder até o repo existir).
+  Skip-link, `aria-pressed` no seletor de idioma, testado visualmente (PT e EN) via Playwright.
+- `.gitignore` da raiz já cobre `Kronos/` (clone upstream), `data/`, `.venv/`, logs e
+  `custom_assets.json` — repo já bem próximo de "pronto pra ser público", falta revisão final.
+- Ponteiros atualizados em `Gerente/PORTFOLIO.md` e `Gerente/STATUS.md` (status real do
+  experimento + este plano referenciado).
+
+**Passos manuais que faltam** (mudam sistema compartilhado — só com autorização explícita antes de
+cada um, não em lote):
+1. Criar usuário restrito `kronos-tunnel` no VPS (sem shell) + colar a chave pública gerada aqui.
+2. Gerar senha do Basic Auth (`htpasswd`) pra `/kronos/app`.
+3. Rodar `deploy.ps1 -Apply` com o host/usuário reais do VPS.
+4. Rodar `kronos_tunnel_keepalive.ps1` nesta máquina (idealmente via Agendador de Tarefas, iniciar
+   no login) — só depois disso o túnel fica de pé.
+5. Certbot pro domínio (HTTPS obrigatório antes de "produção" — HTTP puro só em preview).
+6. Criar o repositório público no GitHub (revisão final do `.gitignore` antes do 1º push).
+7. Registrar o serviço em `VPS/Script.MD` + `VPS/README.md` + `Gerente/INFRA.md` **no mesmo lote**
+   do deploy real (regra fixa do portfólio — não pular, não fazer depois).
+8. Se virar "produto" formal: manual em 3 níveis (Usuário/Operação/Técnico, `Gerente/PADROES.md
+   §14`) — ainda não feito, não bloqueia a publicação inicial.
+
+**Acessibilidade:** já em conformidade com `Gerente/PADROES.md §12` no que foi testado (rótulos em
+todo controle, `aria-live` nos status, `<dialog>` nativo com foco/Escape, skip-link e navegação por
+teclado na landing) — antes de ir ao ar de verdade, validar a navegação completa só por teclado +
+leitor de tela (NVDA/Narrator) em toda a superfície (painel + `/infer` + landing).
+
+## Riscos e limites
+
+- CPU: fine-tune viável; pré-treino do zero não.
+- Mercado ruidoso: resultado esperado é o modelo aprender a distribuição dos candles, não um edge.
+- Split sempre cronológico — nunca embaralhar.
+- Não é recomendação de investimento; é experimento de ML.
 
 ## Pendências
 
 | Código | Descrição | Status | Próximo passo |
-|--------|-----------|--------|---------------|
-| P1 | Criar venv e instalar dependências | executável agora | `python -m venv .venv && .venv\Scripts\pip install -r Kronos\requirements.txt yfinance` |
-| P2 | Escolher ativos e frequência dos candles | aguardando decisão do usuário | Definir: ações B3 (diário/15min limitado no yfinance) vs. cripto (5min ilimitado via Binance) |
-| P3 | Rodar baseline zero-treino (Fase 1) | bloqueada por P1/P2 | Adaptar `examples/prediction_example.py` para CPU |
+|---|---|---|---|
+| P9 | Retomar SpaceX (SPCX) quando tiver mais histórico de pregão | aguarda evento externo | `data/SPCX/quotes.csv` tem só 31 candles (até 27/07/2026). Rodar `python pipeline/run_asset.py SPCX SPCX` quando acumular ~7+ meses de pregão (baseline precisa 412 candles, fine-tune 144 na cauda de validação). |
+
+Nenhuma outra pendência de execução aberta. Padrão de subpasta por ticker (acima) continua valendo para qualquer ativo futuro.

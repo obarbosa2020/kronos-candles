@@ -16,6 +16,12 @@ checkpoints/
 *.safetensors
 # Env / segredos
 .env
+pipeline/webapp/deploy/keys/
+*.key
+*.pem
+# Logs de execucao (regeneraveis)
+*.log
+pipeline/webapp/custom_assets.json
 # OS / IDE
 .DS_Store
 Thumbs.db

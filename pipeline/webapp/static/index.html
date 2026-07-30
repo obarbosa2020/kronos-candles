@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel Kronos — Fine-tune de Candles</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-row">
+    <div>
+      <h1>Painel Kronos</h1>
+      <p class="subtitle">Controle do pipeline de fine-tune de candles (coleta → baseline → tokenizer → basemodel → avaliação)</p>
+    </div>
+    <div class="topbar-actions">
+      <a href="infer" class="btn-secondary link-button">🔮 Inferência</a>
+      <button type="button" id="btn-help" class="btn-secondary" aria-haspopup="dialog">❓ Ajuda</button>
+    </div>
+  </div>
+</header>
+
+<dialog id="help-dialog" aria-labelledby="help-dialog-title">
+  <div class="help-header">
+    <h2 id="help-dialog-title">Ajuda — Painel Kronos</h2>
+    <button type="button" id="btn-help-close" class="btn-secondary" aria-label="Fechar ajuda">Fechar ✕</button>
+  </div>
+  <nav class="help-toc" aria-label="Tópicos da ajuda">
+    <button type="button" class="help-toc-link" data-target="help-add-asset">Adicionar ativo</button>
+    <button type="button" class="help-toc-link" data-target="help-update">Atualizar Kronos</button>
+    <button type="button" class="help-toc-link" data-target="help-assets">Lista de ativos</button>
+    <button type="button" class="help-toc-link" data-target="help-model">Modelo Kronos</button>
+    <button type="button" class="help-toc-link" data-target="help-advanced">Configurações avançadas</button>
+    <button type="button" class="help-toc-link" data-target="help-actions">Iniciar / Parar</button>
+    <button type="button" class="help-toc-link" data-target="help-status">Status e progresso</button>
+    <button type="button" class="help-toc-link" data-target="help-results">Resultados</button>
+  </nav>
+  <div class="help-body">
+    <section id="help-add-asset">
+      <h3>Adicionar ativo</h3>
+      <p><strong>Para que serve:</strong> encontrar o ticker certo de um ativo novo no Yahoo Finance
+        e coletar o histórico de candles necessário pra treinar nele.</p>
+      <p><strong>Como usar:</strong> digite um nome ou ticker aproximado e clique "Buscar"; escolha
+        o resultado correto na lista (confira a bolsa/exchange — o mesmo nome pode existir em
+        várias); ajuste a "pasta" se quiser um nome mais amigável; clique "Coletar histórico".</p>
+      <p><strong>Consequência:</strong> por padrão só coleta se a pasta ainda não tiver dados —
+        marcar "recoletar" busca de novo e <em>substitui</em> o CSV salvo (cotações mais recentes,
+        mas perde qualquer coleta anterior). O ativo aparece automaticamente marcado na lista
+        abaixo depois de coletado.</p>
+    </section>
+
+    <section id="help-update">
+      <h3>Atualizar Kronos</h3>
+      <p><strong>Para que serve:</strong> buscar e instalar mudanças novas do repositório oficial
+        do Kronos no GitHub (correções, novos modelos, etc.).</p>
+      <p><strong>Como usar:</strong> clique "Verificar atualizações" pra ver se há commits novos
+        (mostra quantos commits o projeto está atrasado e a lista deles); se houver, clique
+        "Atualizar agora".</p>
+      <p><strong>Consequência:</strong> a atualização só acontece se não houver nada além do
+        fast-forward (sem misturar histórico) e se não houver arquivos modificados sem commit
+        dentro de <code>Kronos/</code> — isso protege as edições que este projeto já fez em
+        <code>finetune_base_model.py</code>/<code>finetune_tokenizer.py</code> pro treino
+        multi-instrumento. Se o painel recusar por causa disso, é preciso resolver manualmente
+        (commit ou stash) no terminal antes de tentar de novo — o painel nunca descarta mudanças
+        locais sozinho.</p>
+    </section>
+
+    <section id="help-assets">
+      <h3>Lista de ativos</h3>
+      <p><strong>Para que serve:</strong> escolher quais ativos entram no próximo lote de
+        processamento.</p>
+      <p><strong>Como usar:</strong> marque um ou mais checkboxes (ou use "Selecionar todos"/
+        "Limpar seleção"); a etiqueta "coletado" indica que já existe um CSV de cotações salvo
+        pra aquele ativo.</p>
+      <p><strong>Consequência:</strong> ativos sem dado coletado e sem marcar "recoletar" nas
+        configurações avançadas vão falhar na primeira fase (coleta). "Futuros B3" é um caso
+        especial: treina 1 modelo só usando os 13 CSVs de futuros juntos, não um por ativo.</p>
+    </section>
+
+    <section id="help-model">
+      <h3>Modelo Kronos</h3>
+      <p><strong>Para que serve:</strong> escolher o tamanho do modelo pré-treinado usado como
+        ponto de partida do fine-tune.</p>
+      <p><strong>Como usar:</strong> Mini (4,1M parâmetros) é o mais rápido; Small (24,7M) é o
+        padrão usado em quase todo o histórico deste projeto; Base (102,3M) é o mais lento mas
+        com maior capacidade.</p>
+      <p><strong>Consequência:</strong> modelos maiores treinam mais devagar (Base já testado:
+        ~50min por ativo neste hardware, contra minutos do Small) e usam mais RAM/CPU. Nos testes
+        já feitos, nenhum tamanho mudou o veredito final (nenhum bateu a persistência) — usar um
+        modelo maior não é garantia de sinal melhor.</p>
+    </section>
+
+    <section id="help-advanced">
+      <h3>Configurações avançadas</h3>
+      <p><strong>Predict_window</strong> — quantos candles à frente o modelo tenta prever de uma
+        vez. Menor = menos erro acumulado por passo autoregressivo, mas em janelas curtas o
+        movimento real também é pequeno, o que torna a persistência ("repete o último candle")
+        ainda mais difícil de bater.</p>
+      <p><strong>Lookback</strong> — quantos candles de histórico o modelo vê como contexto antes
+        de prever. Maior = mais contexto e mais lento; menor = mais rápido mas com menos
+        informação.</p>
+      <p><strong>Épocas</strong> — quantas vezes o treino passa pelos dados (tokenizer e
+        basemodel usam o mesmo número). Mais épocas = treino mais longo e mais risco de overfit
+        num dataset pequeno; o projeto usa 2 como "smoke run" padrão.</p>
+      <p><strong>Recoletar cotações</strong> — busca os dados de novo no Yahoo Finance mesmo se
+        já existir CSV salvo, substituindo-o pelas cotações mais recentes.</p>
+    </section>
+
+    <section id="help-actions">
+      <h3>Iniciar / Parar</h3>
+      <p><strong>Para que serve:</strong> disparar o lote com os ativos e configurações
+        escolhidos, ou interromper um lote em andamento.</p>
+      <p><strong>Consequência:</strong> só 1 lote roda por vez neste painel. "Parar" tenta encerrar
+        o treino em andamento com segurança (aguarda até 10s, depois força); o que já foi
+        avaliado antes de parar continua salvo na tabela de resultados.</p>
+    </section>
+
+    <section id="help-status">
+      <h3>Status e progresso</h3>
+      <p><strong>Fases:</strong> coleta (baixar cotações) → baseline (testar o modelo pré-treinado
+        sem ajuste nenhum) → tokenizer (ajusta o "vocabulário" de candles) → basemodel (ajusta o
+        modelo de previsão em si) → avaliação (compara fine-tuned vs pré-treinado vs
+        persistência).</p>
+      <p><strong>ETA:</strong> calculada lendo o progresso real dos passos de treino no log; é
+        só uma estimativa e pode variar bastante nos primeiros minutos de cada fase.</p>
+    </section>
+
+    <section id="help-results">
+      <h3>Resultados</h3>
+      <p><strong>MAE fine-tuned/pré-treinado/persistência:</strong> erro médio absoluto de cada
+        estratégia de previsão — quanto menor, melhor.</p>
+      <p><strong>Veredito:</strong> "bateu a persistência" significa que o modelo fine-tunado
+        errou menos que simplesmente repetir o último candle — isso é a régua de decisão usada em
+        todo o projeto. "Sem sinal" (o resultado mais comum até agora) significa que o ajuste fino
+        não trouxe vantagem preditiva real sobre esse baseline simples.</p>
+    </section>
+  </div>
+</dialog>
+
+<main class="layout">
+  <div class="col-stack">
+  <section class="card" aria-labelledby="add-asset-title">
+    <h2 id="add-asset-title">Adicionar ativo</h2>
+    <div class="field">
+      <label for="search-query">Buscar ativo (nome ou ticker)</label>
+      <div class="search-row">
+        <input type="text" id="search-query" placeholder="ex.: vale, microsoft, EURUSD=X">
+        <button type="button" id="btn-search" class="btn-secondary">Buscar</button>
+      </div>
+    </div>
+    <p id="search-status" class="hint-text" role="status" aria-live="polite"></p>
+    <ul id="search-results" class="search-results" aria-label="Resultados da busca"></ul>
+
+    <div id="add-asset-form" class="add-asset-form" hidden>
+      <p class="hint-text">Selecionado: <strong id="selected-symbol"></strong></p>
+      <div class="field-row">
+        <div class="field">
+          <label for="new-folder">Pasta (identificador interno)</label>
+          <input type="text" id="new-folder">
+        </div>
+      </div>
+      <div class="field checkbox-field">
+        <input type="checkbox" id="force-recollect">
+        <label for="force-recollect">Já existe pasta com esse nome — recoletar mesmo assim</label>
+      </div>
+      <button type="button" id="btn-collect" class="btn-primary">Coletar histórico (10 anos, Yahoo Finance)</button>
+    </div>
+    <p id="add-asset-status" class="hint-text" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="update-title">
+    <h2 id="update-title">Atualizar Kronos</h2>
+    <p class="hint-text">Busca mudanças do repositório oficial no GitHub
+      (<code>shiyu-coder/Kronos</code>).</p>
+    <div class="actions">
+      <button type="button" id="btn-check-update" class="btn-secondary">Verificar atualizações</button>
+      <button type="button" id="btn-apply-update" class="btn-primary" disabled>Atualizar agora</button>
+    </div>
+    <div id="update-status" class="hint-text" role="status" aria-live="polite"></div>
+    <ul id="update-commits" class="update-commits"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="config-title">
+    <h2 id="config-title">Configuração do lote</h2>
+
+    <fieldset class="field">
+      <legend>Ativos a processar</legend>
+      <div class="asset-toolbar">
+        <button type="button" id="btn-select-all" class="btn-link">Selecionar todos</button>
+        <button type="button" id="btn-select-none" class="btn-link">Limpar seleção</button>
+      </div>
+      <div id="asset-list" class="asset-list" role="group" aria-label="Lista de ativos"></div>
+    </fieldset>
+
+    <div class="field">
+      <label for="model-select">Modelo Kronos</label>
+      <select id="model-select"></select>
+    </div>
+
+    <details class="advanced">
+      <summary>Configurações avançadas</summary>
+      <div class="field-row">
+        <div class="field">
+          <label for="predict-window">Janela de previsão (predict_window)</label>
+          <input type="number" id="predict-window" min="1" max="64" value="2">
+        </div>
+        <div class="field">
+          <label for="lookback">Lookback (candles de contexto)</label>
+          <input type="number" id="lookback" min="16" max="512" value="128">
+        </div>
+        <div class="field">
+          <label for="epochs">Épocas (tokenizer e basemodel)</label>
+          <input type="number" id="epochs" min="1" max="20" value="2">
+        </div>
+      </div>
+      <div class="field checkbox-field">
+        <input type="checkbox" id="refetch">
+        <label for="refetch">Recoletar cotações no Yahoo Finance (senão reusa o CSV já salvo)</label>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button type="button" id="btn-start" class="btn-primary">Iniciar lote</button>
+      <button type="button" id="btn-stop" class="btn-danger" disabled>Parar</button>
+    </div>
+    <p id="config-error" class="error-text" role="alert" aria-live="assertive"></p>
+  </section>
+  </div>
+
+  <section class="card" aria-labelledby="status-title">
+    <h2 id="status-title">Status</h2>
+    <div id="status-region" aria-live="polite">
+      <p class="status-line">
+        <span class="badge" id="status-badge">ocioso</span>
+        <span id="current-asset-label">nenhum ativo em execução</span>
+      </p>
+
+      <div class="progress-block">
+        <div class="progress-label">
+          <span>Fase atual: <strong id="phase-label">—</strong></span>
+          <span id="phase-eta">ETA: —</span>
+        </div>
+        <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+             aria-valuenow="0" aria-label="Progresso da fase atual" id="phase-bar-wrap">
+          <div class="progress-fill" id="phase-bar"></div>
+        </div>
+      </div>
+
+      <div class="progress-block">
+        <div class="progress-label">
+          <span>Lote completo: <strong id="queue-position">0/0</strong></span>
+          <span id="batch-eta">ETA total: —</span>
+        </div>
+        <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+             aria-valuenow="0" aria-label="Progresso do lote completo" id="batch-bar-wrap">
+          <div class="progress-fill" id="batch-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Log ao vivo</h3>
+    <div id="log-panel" class="log-panel" aria-label="Log de execução" tabindex="0"></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="results-title">
+    <h2 id="results-title">Resultados desta sessão</h2>
+    <div class="table-wrap">
+      <table id="results-table">
+        <thead>
+          <tr>
+            <th scope="col">Ativo</th>
+            <th scope="col">Blocos</th>
+            <th scope="col">MAE fine-tuned</th>
+            <th scope="col">MAE pré-treinado</th>
+            <th scope="col">MAE persistência</th>
+            <th scope="col">Veredito</th>
+          </tr>
+        </thead>
+        <tbody id="results-body">
+          <tr><td colspan="6" class="empty-row">Nenhum resultado ainda.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
